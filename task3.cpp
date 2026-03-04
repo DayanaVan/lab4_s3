@@ -1,288 +1,274 @@
 #include "task3.h"
-#include <iostream>
-#include <random>
-#include <iomanip>
 
 namespace Task3 {
 
-void ReadersWriters::read_data(int id) {
-    // имитация чтения
-    this_thread::sleep_for(chrono::milliseconds(50 + rand() % 50)); // приостановить выполнение потока
-    stats.total_reads++;
-    
-    lock_guard<mutex> lock(mtx);
-    cout << "[Читатель " << id << "] читает. Активных читателей: " 
-              << active_readers << endl;
-}
+// Конструктор вилки
+Fork::Fork(int fork_id) : is_available(true), id(fork_id) {}
 
-void ReadersWriters::write_data(int id) {
-    // имитация записи
-    this_thread::sleep_for(chrono::milliseconds(100 + rand() % 100));
-    stats.total_writes++;
-    
-    lock_guard<mutex> lock(mtx);
-    cout << "[Писатель " << id << "] пишет. Активных писателей: " 
-              << active_writers << endl;
-}
+// Конструктор философа
+Philosopher::Philosopher(int pid, Fork& left, Fork& right, mutex& cout_mutex_ref) 
+    : id(pid), left_fork(left), right_fork(right), cout_mutex(cout_mutex_ref) {}
 
-// приоритет читателей
-void ReadersPriority::start_read() {
+// Попытка взять вилку
+bool Fork::pickUp(bool from_left, int philosopher_id, mutex& cout_mutex) {
     unique_lock<mutex> lock(mtx);
-    if (active_writers > 0 || waiting_writers > 0) {
-        stats.reader_waits++;
-    }
-    active_readers++;
-}
-
-void ReadersPriority::end_read() {
-    unique_lock<mutex> lock(mtx);
-    active_readers--;
-    if (active_readers == 0) { // последний читатель ушел
-        cv.notify_all();
+    
+    if (from_left) {
+        // Для левой вилки: ждём, пока она не станет доступной
+        while (is_available == false) {
+            cv.wait_for(lock, chrono::milliseconds(100));
+        }
+        is_available = false;
+        return true;
+    } else {
+        // Для правой вилки: пробуем сразу, если занята — возвращаем false
+        if (is_available) {
+            is_available = false;
+            return true;
+        }
+        return false;
     }
 }
 
-void ReadersPriority::start_write() {
-    unique_lock<mutex> lock(mtx);
-    waiting_writers++;
-    stats.writer_waits++;
-    
-    cv.wait(lock, [this]() { // ждем
-        return active_readers == 0 && active_writers == 0; 
-    });
-    
-    waiting_writers--;
-    active_writers = 1;
-}
-
-void ReadersPriority::end_write() {
-    unique_lock<mutex> lock(mtx);
-    active_writers = 0;
-    cv.notify_all();
-}
-
-// приоритет писателей
-void WritersPriority::start_read() {
-    unique_lock<mutex> lock(mtx);
-    waiting_readers++;
-    stats.reader_waits++;
-    
-    cv.wait(lock, [this]() { 
-        return active_writers == 0 && waiting_writers == 0; 
-    });
-    
-    waiting_readers--;
-    active_readers++;
-}
-
-void WritersPriority::end_read() { // дать шанс писателю
-    unique_lock<mutex> lock(mtx);
-    active_readers--;
-    if (active_readers == 0 && waiting_writers > 0) {
-        cv.notify_all();
+// Положить вилку обратно
+void Fork::putDown(int philosopher_id, mutex& cout_mutex) {
+    {
+        lock_guard<mutex> lock(mtx);
+        is_available = true;
     }
+    cv.notify_one();  // Уведомляем одного ожидающего философа
 }
 
-void WritersPriority::start_write() {
-    unique_lock<mutex> lock(mtx);
-    waiting_writers++;
-    stats.writer_waits++;
+// Процесс размышления
+void Philosopher::think() {
+    random_device rd;
+    mt19937 gen(rd());
+    uniform_int_distribution<> dist(300, 800);
     
-    cv.wait(lock, [this]() { 
-        return active_readers == 0 && active_writers == 0; 
-    });
-    
-    waiting_writers--;
-    active_writers = 1;
-}
-
-void WritersPriority::end_write() {
-    unique_lock<mutex> lock(mtx);
-    active_writers = 0;
-    cv.notify_all();
-}
-
-// честное распределение
-void FairSolution::start_read() {
-    unique_lock<mutex> lock(mtx);
-    waiting_readers++;
-    
-    // ожидание
-    cv.wait(lock, [this]() { 
-        return active_writers == 0 && (waiting_writers == 0 || !writer_turn); 
-    });
-    
-    waiting_readers--;
-    active_readers++;
-    
-    // счетчик ожиданий
-    if (waiting_writers > 0 || writer_turn) {
-        stats.reader_waits++;
+    {
+        lock_guard<mutex> lock(cout_mutex);
+        cout << "[Философ " << id << "] думает" << endl;
     }
-}
-
-void FairSolution::end_read() {
-    unique_lock<mutex> lock(mtx);
-    active_readers--;
     
-    if (active_readers == 0 && waiting_writers > 0) {
-        writer_turn = true;
-        cv.notify_one(); // будим одного писателя
-    }
+    this_thread::sleep_for(chrono::milliseconds(dist(gen)));
 }
 
-void FairSolution::start_write() {
-    unique_lock<mutex> lock(mtx);
-    waiting_writers++;
-    stats.writer_waits++;
+// Процесс еды
+void Philosopher::eat() {
+    random_device rd;
+    mt19937 gen(rd());
+    uniform_int_distribution<> dist(300, 600);
     
-    cv.wait(lock, [this]() { 
-        return active_readers == 0 && active_writers == 0 && writer_turn; 
-    });
+    {
+        lock_guard<mutex> lock(cout_mutex);
+        cout << "[Философ " << id << "] ест спагетти" << endl;
+    }
     
-    waiting_writers--;
-    active_writers = 1;
+    this_thread::sleep_for(chrono::milliseconds(dist(gen)));
+    meals_eaten++;
+    has_eaten = true;
 }
 
-void FairSolution::end_write() {
-    unique_lock<mutex> lock(mtx);
-    active_writers = 0;
-    
-    // кого будить дальше
-    if (waiting_readers > 0) {
-        // приоритет читателям
-        writer_turn = false;
-        cv.notify_all();
-    }
-    else if (waiting_writers > 0) {
-        // если читателей нет, но есть писатели
-        writer_turn = true;
-        cv.notify_one(); 
-    }
-}
-
-unique_ptr<ReadersWriters> create_algorithm(AlgorithmType type) {
-    switch(type) {
-        case AlgorithmType::READERS_PRIORITY:
-            return make_unique<ReadersPriority>();
-        case AlgorithmType::WRITERS_PRIORITY:
-            return make_unique<WritersPriority>();
-        case AlgorithmType::FAIR_SOLUTION:
-            return make_unique<FairSolution>();
-        default:
-            return make_unique<ReadersPriority>();
-    }
-}
-
-void print_stats(const ReadersWriters::Stats& stats) {
-    cout << "\nСтатистика:\n";
-    cout << "Всего операций чтения: " << stats.total_reads << "\n";
-    cout << "Всего операций записи: " << stats.total_writes << "\n";
-    cout << "Читателей ждало: " << stats.reader_waits << "\n";
-    cout << "Писателей ждало: " << stats.writer_waits << "\n";
-    cout << "_________________________________\n";
-}
-
-// читатель
-void reader_thread(ReadersWriters& rw, int id, int iterations) {
-    for (int i = 0; i < iterations; ++i) {
-        rw.start_read();
-        rw.read_data(id);
-        rw.end_read();
+// Основной цикл философа
+void Philosopher::dine() {
+    // Философ работает, пока не поест 1 раз
+    while (running && meals_eaten < 1) {
+        think();
+        if (!running) break;
         
-        // случайная пауза между чтениями
-        this_thread::sleep_for(
-            chrono::milliseconds(30 + rand() % 70)
-        );
-    }
-}
-
-// писатель
-void writer_thread(ReadersWriters& rw, int id, int iterations) {
-    for (int i = 0; i < iterations; ++i) {
-        rw.start_write();
-        rw.write_data(id);
-        rw.end_write();
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[Философ " << id << "] захотел есть" << endl;
+        }
         
-        // случайная пауза 
-        this_thread::sleep_for(
-            chrono::milliseconds(80 + rand() % 120)
-        );
+        // Пытаемся взять левую вилку
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[Философ " << id << "] пытается взять левую вилку" << endl;
+        }
+        
+        bool has_left = left_fork.pickUp(true, id, cout_mutex);
+        if (!running) break;
+        
+        if (!has_left) {
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] не получил левую вилку, продолжает думать" << endl;
+            }
+            continue;
+        }
+        
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[Философ " << id << "] взял левую вилку" << endl;
+        }
+        
+        // Пытаемся взять правую вилку
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[Философ " << id << "] пытается взять правую вилку" << endl;
+        }
+        
+        bool has_right = right_fork.pickUp(false, id, cout_mutex);
+        if (!running) break;
+        
+        if (has_right) {
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] взял правую вилку" << endl;
+            }
+            
+            eat();  // Едим
+            if (!running) break;
+            
+            // Кладём правую вилку
+            right_fork.putDown(id, cout_mutex);
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] положил правую вилку" << endl;
+            }
+            
+            // Кладём левую вилку
+            left_fork.putDown(id, cout_mutex);
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] положил левую вилку" << endl;
+                cout << "[Философ " << id << "] поел" << endl;
+            }
+        } else {
+            // Не удалось взять правую вилку — отпускаем левую
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] не получил правую вилку" << endl;
+            }
+            
+            left_fork.putDown(id, cout_mutex);
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "[Философ " << id << "] отпустил левую вилку, будет думать дальше" << endl;
+            }
+        }
+        
+        if (!running) break;
+        this_thread::sleep_for(chrono::milliseconds(50));  // Небольшая пауза перед следующей попыткой
     }
 }
 
-// запуск
-void run(AlgorithmType type, int num_readers, int num_writers, 
-         int read_iterations, int write_iterations) {
-    
-    cout << "\nЗадача 3: Писатели-читатели\n";
-    
-    // Выбор алгоритма
-    string algorithm_name;
-    switch(type) {
-        case AlgorithmType::READERS_PRIORITY:
-            algorithm_name = "Приоритет читателей";
-            break;
-        case AlgorithmType::WRITERS_PRIORITY:
-            algorithm_name = "Приоритет писателей";
-            break;
-        case AlgorithmType::FAIR_SOLUTION:
-            algorithm_name = "Честное распределение (FIFO)";
-            break;
+// Конструктор стола философов
+DiningPhilosophers::DiningPhilosophers() {
+    // Создаём вилки
+    for (int i = 0; i < NUM_PHILOSOPHERS; ++i) {
+        forks.push_back(make_unique<Fork>(i + 1));
     }
     
-    cout << "Алгоритм: " << algorithm_name << "\n";
-    cout << "Читателей: " << num_readers 
-              << " (по " << read_iterations << " чтений каждый)\n";
-    cout << "Писателей: " << num_writers 
-              << " (по " << write_iterations << " записей каждый)\n";
-    cout << "_____________________________________\n\n";
-    
-    auto rw = create_algorithm(type);
-    vector<thread> threads;
-    
-    // читатели
-    for (int i = 1; i <= num_readers; ++i) {
-        threads.emplace_back(reader_thread, ref(*rw), i, read_iterations);
+    // Создаём философов и раздаём им вилки
+    for (int i = 0; i < NUM_PHILOSOPHERS; ++i) {
+        philosophers.push_back(make_unique<Philosopher>(
+            i + 1, 
+            *forks[i],                           // Левая вилка
+            *forks[(i + 1) % NUM_PHILOSOPHERS],  // Правая вилка (циклично)
+            cout_mutex
+        ));
     }
-    
-    // писатели
-    for (int i = 1; i <= num_writers; ++i) {
-        threads.emplace_back(writer_thread, ref(*rw), i, write_iterations);
-    }
-    
-    // завершение потоков
-    for (auto& t : threads) {
-        t.join();
-    }
-    
-    // статистика
-    print_stats(rw->stats);
 }
 
-
-void run() {
-    cout << "\nВыберите алгоритм для задачи 'Читатели-писатели':\n";
-    cout << "1 - Приоритет читателей (читатели никогда не ждут)\n";
-    cout << "2 - Приоритет писателей (писатели имеют приоритет)\n";
-    cout << "3 - Честное распределение\n";
-    cout << "Ваш выбор (1-3): ";
-    
-    int choice;
-    cin >> choice;
-    
-    AlgorithmType type;
-    switch(choice) {
-        case 1: type = AlgorithmType::READERS_PRIORITY; break;
-        case 2: type = AlgorithmType::WRITERS_PRIORITY; break;
-        case 3: type = AlgorithmType::FAIR_SOLUTION; break;
-        default: 
-            cout << "Неверный выбор. Используется приоритет читателей.\n";
-            type = AlgorithmType::READERS_PRIORITY;
-    }
-    
-    // параметры по умолчанию
-    run(type, 4, 3, 5, 3);
+// Деструктор: останавливаем все потоки
+DiningPhilosophers::~DiningPhilosophers() {
+    stop();
 }
 
-} // namespace Task3
+// Проверка, все ли философы поели хотя бы 1 раз
+bool DiningPhilosophers::allHaveEaten() {
+    for (const auto& philosopher : philosophers) {
+        if (philosopher && philosopher->getMeals() < 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Поток проверки завершения
+void DiningPhilosophers::check_completion_thread() {
+    while (running) {
+        this_thread::sleep_for(chrono::milliseconds(100));
+        
+        if (allHaveEaten()) {
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cout << "\nВсе философы поели." << endl;
+            }
+            stop();
+            break;
+        }
+    }
+}
+
+// Запуск ужина
+void DiningPhilosophers::start() {
+    if (running) return;
+    
+    running = true;
+    
+    // Запускаем поток проверки завершения
+    thread completion_checker([this]() {
+        check_completion_thread();
+    });
+    
+    // Запускаем потоки философов
+    for (size_t i = 0; i < philosophers.size(); ++i) {
+        threads.emplace_back([this, i]() {
+            philosophers[i]->dine();
+        });
+    }
+    
+    // Ожидаем завершения всех философов
+    for (auto& thread : threads) {
+        if (thread.joinable()) {
+            thread.join();
+        }
+    }
+    
+    threads.clear();
+    
+    // Ожидаем завершения проверки
+    if (completion_checker.joinable()) {
+        completion_checker.join();
+    }
+}
+
+// Остановка ужина
+void DiningPhilosophers::stop() {
+    if (!running) return;
+    
+    running = false;
+    
+    // Останавливаем философов
+    for (auto& philosopher : philosophers) {
+        if (philosopher) {
+            philosopher->stop();
+        }
+    }
+    
+    // Ожидаем завершения потоков
+    for (auto& thread : threads) {
+        if (thread.joinable()) {
+            thread.join();
+        }
+    }
+    
+    threads.clear();
+}
+
+// Статический метод для запуска 6
+void DiningPhilosophers::run() {
+    cout << "\n5 философов, 5 вилок" << endl;
+    
+    cout << "Нажмите Enter для запуска..." << endl;
+    cin.ignore();
+    cin.get();
+    
+    DiningPhilosophers dp;
+    dp.start();
+}
+
+}

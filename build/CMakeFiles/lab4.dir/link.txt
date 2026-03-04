@@ -1,0 +1,1 @@
+/usr/bin/c++ CMakeFiles/lab4.dir/main.cpp.o CMakeFiles/lab4.dir/task1.cpp.o CMakeFiles/lab4.dir/task2.cpp.o CMakeFiles/lab4.dir/task3.cpp.o -o lab4 

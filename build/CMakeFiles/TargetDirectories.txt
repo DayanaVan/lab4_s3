@@ -1,0 +1,3 @@
+/home/vanzarakshaeva/lab4/build/CMakeFiles/lab4.dir
+/home/vanzarakshaeva/lab4/build/CMakeFiles/edit_cache.dir
+/home/vanzarakshaeva/lab4/build/CMakeFiles/rebuild_cache.dir

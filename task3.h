@@ -5,97 +5,96 @@
 #include <thread>
 #include <mutex>
 #include <condition_variable>
-#include <chrono>
 #include <vector>
-#include <memory>
 #include <atomic>
+#include <random>
+#include <chrono>
 
 using namespace std;
 
 namespace Task3 {
 
-// все решения
-class ReadersWriters {
-protected:
-    mutex mtx;
-    condition_variable cv;
-    int active_readers = 0;
-    int waiting_writers = 0;
-    int active_writers = 0;
-    
-public:
-    virtual void start_read() = 0;
-    virtual void end_read() = 0;
-    virtual void start_write() = 0;
-    virtual void end_write() = 0;
-    
-    virtual void read_data(int id);
-    virtual void write_data(int id);
-    
-    virtual ~ReadersWriters() = default;
-    
-    // статистика
-    struct Stats {
-        atomic<int> total_reads{0};
-        atomic<int> total_writes{0};
-        atomic<int> reader_waits{0};
-        atomic<int> writer_waits{0};
-    };
-    
-    Stats stats;
-};
-
-// приоритет читателей
-class ReadersPriority : public ReadersWriters {
-public:
-    void start_read() override;
-    void end_read() override;
-    void start_write() override;
-    void end_write() override;
-};
-
-// приоритет писателей
-class WritersPriority : public ReadersWriters {
+// Класс вилки, которую могут использовать философы
+class Fork {
 private:
-    int waiting_readers = 0;
+    mutex mtx;                    
+    condition_variable cv;        
+    bool is_available;            
+    int id;                       
     
 public:
-    void start_read() override;
-    void end_read() override;
-    void start_write() override;
-    void end_write() override;
+    Fork(int fork_id);
+    
+    // Запрещаем копирование и перемещение
+    Fork(const Fork&) = delete;
+    Fork& operator=(const Fork&) = delete;
+    Fork(Fork&&) = delete;
+    Fork& operator=(Fork&&) = delete;
+    
+    // Попытка взять вилку: from_left = true, если вилка левая
+    bool pickUp(bool from_left, int philosopher_id, mutex& cout_mutex);
+    
+    // Положить вилку обратно
+    void putDown(int philosopher_id, mutex& cout_mutex);
+    
+    int getId() const { return id; }
 };
 
-// честное распределение
-class FairSolution : public ReadersWriters {
+// Класс философа
+class Philosopher {
 private:
-    bool writer_turn = false;
-    int waiting_readers = 0;
-    int waiting_writers = 0; 
+    int id;                       
+    Fork& left_fork;              
+    Fork& right_fork;            
+    mutex& cout_mutex;            
+    atomic<int> meals_eaten{0};   
+    atomic<bool> has_eaten{false};
+    atomic<bool> running{true};   
+    
+    void think();  
+    void eat();  
     
 public:
-    void start_read() override;
-    void end_read() override;
-    void start_write() override;
-    void end_write() override;
+    Philosopher(int id, Fork& left, Fork& right, mutex& cout_mutex);
+    
+    // Запрещаем копирование
+    Philosopher(const Philosopher&) = delete;
+    Philosopher& operator=(const Philosopher&) = delete;
+    
+    void dine();            // Основной цикл жизни философа
+    void stop() { running = false; } // Остановка философа
+    
+    // Геттеры
+    int getId() const { return id; }
+    int getMeals() const { return meals_eaten; }
+    bool getHasEaten() const { return has_eaten; }
 };
 
-
-enum class AlgorithmType {
-    READERS_PRIORITY,
-    WRITERS_PRIORITY,
-    FAIR_SOLUTION
+// Класс, управляющий ужином философов
+class DiningPhilosophers {
+private:
+    static const int NUM_PHILOSOPHERS = 5;  
+    
+    vector<unique_ptr<Fork>> forks;         // Коллекция вилок
+    vector<unique_ptr<Philosopher>> philosophers; // Коллекция философов
+    vector<thread> threads;                 // Потоки философов
+    
+    atomic<bool> running{false};            // Флаг работы всей системы
+    mutex cout_mutex;                       
+    
+    bool allHaveEaten();                    
+    void check_completion_thread();                            
+    
+public:
+    DiningPhilosophers();
+    ~DiningPhilosophers();
+    
+    void start();  
+    void stop();   
+    
+    static void run();  
 };
 
+} 
 
-void run();
-void run(AlgorithmType type, int num_readers, int num_writers, 
-         int read_iterations, int write_iterations);
-
-
-void print_stats(const ReadersWriters::Stats& stats);
-unique_ptr<ReadersWriters> create_algorithm(AlgorithmType type);
-
-} // namespace Task3
-
-#endif // TASK3_H
+#endif

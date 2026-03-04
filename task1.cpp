@@ -94,8 +94,6 @@ long long Task1::TestMutex(int num_threads, int iterations) {
     }
     
     long long elapsed = timer.Stop();
-    cout << "Mutex завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -116,8 +114,6 @@ long long Task1::TestSemaphore(int num_threads, int iterations) {
     }
     
     long long elapsed = timer.Stop();
-    cout << "Semaphore завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -138,8 +134,6 @@ long long Task1::TestBarrier(int num_threads, int iterations) {
     }
     
     long long elapsed = timer.Stop();
-    cout << "Barrier завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -160,8 +154,6 @@ long long Task1::TestSpinLock(int num_threads, int iterations) {
     }
     
     long long elapsed = timer.Stop();
-    cout << "SpinLock завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -182,8 +174,6 @@ long long Task1::TestSpinWait(int num_threads, int iterations) {
     }
     
     long long elapsed = timer.Stop();
-    cout << "SpinWait завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -204,8 +194,6 @@ long long Task1::TestMonitor(int num_threads, int iterations) {
     
     string result = monitor.operation([](string& str) { return str; });
     long long elapsed = timer.Stop();
-    cout << "Monitor завершён. Результат: " << result.length() 
-              << ", Время: " << elapsed << " (мкс)" << endl;
     return elapsed;
 }
 
@@ -222,9 +210,8 @@ void Task1::RunAllTests(int num_threads, int iterations) {
     results.emplace_back("SpinWait", TestSpinWait(num_threads, iterations));
     results.emplace_back("Monitor", TestMonitor(num_threads, iterations));
     
-    cout << "\nСводная таблица: " << endl;
-    cout << "Примитив\t\tВремя (мкс)" << endl;
-    cout << "______________________________" << endl;
+    cout << "\nПримитив\t\tВремя (мкс)" << endl;
+    cout << "------------------------------" << endl;
     
     for (const auto& [name, time] : results) {
         cout << name;

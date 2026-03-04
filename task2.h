@@ -2,66 +2,86 @@
 #define TASK2_H
 
 #include <vector>
+#include <string>
 #include <mutex>
 
 using namespace std;
 
-// координаты
-struct GeoPoint {
-    double longitude; // долгота
-    double latitude;  // широта
+// Структура для результата сессии
+struct SessionResult {
+    int semester;           // Номер семестра
+    string subject;         // Название дисциплины
+    int grade;              // Отметка за экзамен (2-5)
     
-    GeoPoint(double lon = 0.0, double lat = 0.0) : longitude(lon), latitude(lat) {}
+    SessionResult(int sem = 0, const string& subj = "", int gr = 0) 
+        : semester(sem), subject(subj), grade(gr) {}
 };
 
-// поиск точки
+// Структура для студента
+struct Student {
+    string fullName;        // ФИО
+    string group;           // Номер группы
+    vector<SessionResult> sessions; // Результаты сессий
+    
+    Student(const string& name = "", const string& grp = "") 
+        : fullName(name), group(grp) {}
+};
+
 class Task2 {
 public:
-    // запуск
-    static void run(int arraySize = 1000, int numThreads = 4, 
-                    double targetLon = 37.6173, double targetLat = 55.7558);
-    
-    static void test();
+    // Запуск программы с вводом параметров
+    static void run();
     
 private:
-    // расстояние
-    static double calculateDistance(const GeoPoint& p1, const GeoPoint& p2);
+    // Генерация случайных студентов
+    static vector<Student> generateRandomStudents(int count);
     
-    // однопоточный поискк
-    static void findClosestPointSingleThread(const vector<GeoPoint>& points, 
-                                            const GeoPoint& target,
-                                            GeoPoint& closestPoint,
-                                            double& minDistance,
-                                            int& closestIndex);
+    // Генерация случайных оценок
+    static vector<SessionResult> generateRandomSessionResults();
     
-    // передача данных
+    // Однопоточный расчет средней успеваемости
+    static double calculateAverageGradeSingleThread(const vector<Student>& students,
+                                                   const string& targetGroup,
+                                                   int targetSemester,
+                                                   int& studentsCount,
+                                                   int& totalGrades);
+    
+    // Данные для потока
     struct ThreadData {
-        const vector<GeoPoint>* points;
-        const GeoPoint* target;
+        const vector<Student>* students;
+        const string* targetGroup;
+        int targetSemester;
         int startIndex;
         int endIndex;
-        double localMinDistance;
-        GeoPoint localClosestPoint;
-        int localClosestIndex;
+        double localSumGrades;
+        int localGradesCount;
+        int localStudentsCount;
     };
     
-    // многопоточный поиск
-    static void threadFunction(ThreadData* data, 
-                              double* globalMinDistance,
-                              GeoPoint* globalClosestPoint,
-                              int* globalClosestIndex,
+    // Функция потока для многопоточного расчета
+    static void threadFunction(ThreadData* data,
+                              double* globalSumGrades,
+                              int* globalGradesCount,
+                              int* globalStudentsCount,
                               mutex* resultMutex);
     
-    // поиск точки
-    static void findClosestPointMultiThread(const vector<GeoPoint>& points,
-                                           const GeoPoint& target,
-                                           GeoPoint& closestPoint,
-                                           double& minDistance,
-                                           int& closestIndex,
-                                           int numThreads);
+    // Многопоточный расчет средней успеваемости
+    static double calculateAverageGradeMultiThread(const vector<Student>& students,
+                                                  const string& targetGroup,
+                                                  int targetSemester,
+                                                  int& studentsCount,
+                                                  int& totalGrades,
+                                                  int numThreads);
     
-    // генерация случайных точек
-    static vector<GeoPoint> generateRandomPoints(int count);
+    // Ввод параметров
+    static void inputParameters(int& numStudents, int& numThreads, 
+                                string& targetGroup, int& targetSemester);
+    
+    // Вывод результатов
+    static void printResults(const vector<Student>& students,
+                            const string& targetGroup,
+                            int targetSemester,
+                            int numThreads);
 };
 
-#endif // TASK2_H
+#endif 

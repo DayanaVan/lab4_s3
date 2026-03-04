@@ -31,4 +31,4 @@ private:
     static void MonitorThread(int id, int iterations, Monitor<string>& monitor);
 };
 
-#endif // TASK1_H
+#endif 

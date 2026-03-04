@@ -4,42 +4,43 @@
 #include <iostream>
 #include <locale>
 
+using namespace std;
+
 void runMenu() {
     setlocale(LC_ALL, "Russian");
     
     int choice;
     
     do {
-        std::cout << "\nЛабораторная работа 4: многопоточность\n";
-        std::cout << "1. Задача 1 - Примитивы синхронизации\n";
-        std::cout << "2. Задача 2 - Параллельная обработка\n";
-        std::cout << "3. Задача 3 - Читатели-писатели\n";
-        std::cout << "0. Выход\n";
-        std::cout << "Выберите задачу: ";
-        std::cin >> choice;
+        cout << "\n1. Примитивы синхронизации\n";
+        cout << "2. Параллельная обработка\n";
+        cout << "3. Обедающие философы\n";
+        cout << "0. Выход\n";
+        cout << "Выберите задачу: ";
+        cin >> choice;
         
         switch(choice) {
             case 1:
-                std::cout << "\nЗапуск задачи 1...\n";
+                cout << "\nЗапуск задачи 1...\n";
                 Task1::RunAllTests(4, 10000);
                 break;
             case 2:
-                std::cout << "\nЗапуск задачи 2...\n";
+                cout << "\nЗапуск задачи 2...\n";
                 Task2::run();
                 break;
             case 3:
-                std::cout << "\nЗапуск задачи 3...\n";
-                Task3::run();
+                cout << "\nЗапуск задачи 3...\n";
+                Task3::DiningPhilosophers::run();
                 break;
             case 0:
-                std::cout << "Выход...\n";
+                cout << "Выход...\n";
                 break;
             default:
-                std::cout << "Неверный выбор!\n";
+                cout << "Неверный выбор!\n";
         }
         
-        std::cin.clear();
-        std::cin.ignore(10000, '\n');
+        cin.clear();
+        cin.ignore(10000, '\n');
         
     } while (choice != 0);
 }
